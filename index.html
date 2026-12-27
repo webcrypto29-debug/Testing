@@ -5,10 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mini App Ads</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="//libtl.com/sdk.js" data-zone="12575407" data-sdk="show_12575407"></script>
+  <script src="https://app.miniempire.app/mads/sdk.js"></script>
 </head>
 <body>
   <button id="watchAdBtn" type="button">Watch Ad</button>
+  <p id="adStatus" role="status"></p>
 
   <script>
     const tg = window.Telegram && window.Telegram.WebApp;
@@ -17,19 +18,54 @@
       tg.expand();
     }
 
-    document.getElementById("watchAdBtn").addEventListener("click", async () => {
-      if (typeof window.show_12575407 !== "function") {
-        console.warn("SDK has not loaded yet.");
+    // Initialize Mini Ads ONCE as a singleton (also starts Auto Ads from your panel)
+    const ad = window.MiniAds
+      ? window.MiniAds.init({ blockId: 'mb-9c8a783f60', botId: '9272472289' })
+      : null;
+
+    const watchAdBtn = document.getElementById("watchAdBtn");
+    const adStatus = document.getElementById("adStatus");
+
+    // Rewarded Ad handler
+    watchAdBtn.addEventListener("click", async () => {
+      if (!ad) {
+        adStatus.textContent = "Ad SDK has not loaded yet.";
+        console.warn("Mini Ads SDK has not loaded yet.");
         return;
       }
 
+      watchAdBtn.disabled = true;
+      adStatus.textContent = "Loading ad...";
+
       try {
-        await window.show_12575407();
-        console.log("Ad completed; grant reward.");
-      } catch (err) {
-        console.error("Ad failed or was closed:", err);
+        const r = await ad.show();
+        if (r && r.done === true) {
+          adStatus.textContent = "Ad completed! Reward granted.";
+          console.log("Ad completed; grant reward.", r.test ? "(test ad)" : "");
+          // TODO: grant reward here
+        } else {
+          adStatus.textContent = "Ad was not completed. No reward granted.";
+        }
+      } catch (r) {
+        if (r && r.state === "no_fill") {
+          adStatus.textContent = "No ad available right now. Try again later.";
+        } else if (r && r.state === "busy") {
+          adStatus.textContent = "An ad is already showing.";
+        } else {
+          adStatus.textContent = "Could not show ad.";
+          console.error("Mini Ads error:", r && r.description ? r.description : r);
+        }
+      } finally {
+        watchAdBtn.disabled = false;
       }
     });
+
+    // Interstitial helper: call this at natural breaks (between levels, after an action)
+    // Never blocks the app.
+    function showInterstitialBreak() {
+      if (!ad) return;
+      ad.show({ type: 'interstitial' }).catch(() => {});
+    }
   </script>
 </body>
 </html>
